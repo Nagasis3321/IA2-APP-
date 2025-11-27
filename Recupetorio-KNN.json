@@ -1,0 +1,43 @@
+{
+  "nombre_ejercicio": "Clasificacion_R2_KNN",
+  "k_inicial": 3,
+  "datos_entrenamiento": [
+    {
+      "x": -3.1,
+      "y": 13.7,
+      "clase": "0"
+    },
+    {
+      "x": -1.2,
+      "y": 11.2,
+      "clase": "0"
+    },
+    {
+      "x": -2.7,
+      "y": 8.6,
+      "clase": "0"
+    },
+    {
+      "x": 5.1,
+      "y": 1.5,
+      "clase": "1"
+    },
+    {
+      "x": 4.8,
+      "y": -4.0,
+      "clase": "1"
+    },
+    {
+      "x": 7.5,
+      "y": -2.0,
+      "clase": "1"
+    }
+  ],
+  "instancias_a_clasificar": [
+    {
+      "nombre": "In1",
+      "x": 2.5,
+      "y": -1.8
+    }
+  ]
+}

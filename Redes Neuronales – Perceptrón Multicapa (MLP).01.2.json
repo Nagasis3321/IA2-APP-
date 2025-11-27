@@ -1,0 +1,149 @@
+{
+  "neurons": [
+    {
+      "name": "X1",
+      "type": "input",
+      "x": 124.50777510036748,
+      "y": 68.87664154488414,
+      "activation": "Lineal"
+    },
+    {
+      "name": "X2",
+      "type": "input",
+      "x": 141.72693548658853,
+      "y": 219.87543262405322,
+      "activation": "Lineal"
+    },
+    {
+      "name": "O1",
+      "type": "hidden",
+      "x": 344.3832077244207,
+      "y": 41.06107476714247,
+      "activation": "Lineal"
+    },
+    {
+      "name": "O2",
+      "type": "hidden",
+      "x": 317.77777777777777,
+      "y": 282.22222222222223,
+      "activation": "Lineal"
+    },
+    {
+      "name": "O3",
+      "type": "hidden",
+      "x": 486.11014321100924,
+      "y": 152.32334187810915,
+      "activation": "Lineal"
+    },
+    {
+      "name": "O4",
+      "type": "hidden",
+      "x": 587.6002718926358,
+      "y": 38.78549649456342,
+      "activation": "Sigmoidal"
+    },
+    {
+      "name": "O5",
+      "type": "hidden",
+      "x": 587.6002718926358,
+      "y": 308.3446971317792,
+      "activation": "Sigmoidal"
+    },
+    {
+      "name": "S1",
+      "type": "output",
+      "x": 783.467029190181,
+      "y": 50.42114544293244,
+      "activation": "N/A"
+    },
+    {
+      "name": "S2",
+      "type": "output",
+      "x": 797.0419529632783,
+      "y": 292.8304985339538,
+      "activation": "N/A"
+    }
+  ],
+  "connections": [
+    {
+      "from": "X1",
+      "to": "O1",
+      "weight": 0.1,
+      "has_weight": true
+    },
+    {
+      "from": "X1",
+      "to": "O2",
+      "weight": 0.5,
+      "has_weight": true
+    },
+    {
+      "from": "X2",
+      "to": "O1",
+      "weight": 0.2,
+      "has_weight": true
+    },
+    {
+      "from": "X2",
+      "to": "O2",
+      "weight": 0.9,
+      "has_weight": true
+    },
+    {
+      "from": "O1",
+      "to": "O4",
+      "weight": 0.6,
+      "has_weight": true
+    },
+    {
+      "from": "O1",
+      "to": "O3",
+      "weight": 0.3,
+      "has_weight": true
+    },
+    {
+      "from": "O2",
+      "to": "O3",
+      "weight": 0.2,
+      "has_weight": true
+    },
+    {
+      "from": "O2",
+      "to": "O5",
+      "weight": 0.3,
+      "has_weight": true
+    },
+    {
+      "from": "O3",
+      "to": "O4",
+      "weight": 0.9,
+      "has_weight": true
+    },
+    {
+      "from": "O3",
+      "to": "O5",
+      "weight": 0.8,
+      "has_weight": true
+    },
+    {
+      "from": "O5",
+      "to": "S2",
+      "weight": 1.0,
+      "has_weight": false
+    },
+    {
+      "from": "O4",
+      "to": "S1",
+      "weight": 1.0,
+      "has_weight": false
+    }
+  ],
+  "inputs": {
+    "X1": 3.0,
+    "X2": 5.0
+  },
+  "targets": {
+    "S1": 0.0,
+    "S2": 1.0
+  }
+}

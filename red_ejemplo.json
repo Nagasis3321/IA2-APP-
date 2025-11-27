@@ -1,0 +1,129 @@
+{
+  "neurons": [
+    {
+      "name": "X1",
+      "type": "input",
+      "x": 100,
+      "y": 150,
+      "activation": "Lineal"
+    },
+    {
+      "name": "X2",
+      "type": "input",
+      "x": 100,
+      "y": 230,
+      "activation": "Lineal"
+    },
+    {
+      "name": "O1",
+      "type": "hidden",
+      "x": 230.0,
+      "y": 75.0,
+      "activation": "Lineal"
+    },
+    {
+      "name": "O2",
+      "type": "hidden",
+      "x": 219.0,
+      "y": 311.0,
+      "activation": "Lineal"
+    },
+    {
+      "name": "O3",
+      "type": "hidden",
+      "x": 326.0,
+      "y": 196.0,
+      "activation": "Lineal"
+    },
+    {
+      "name": "O4",
+      "type": "hidden",
+      "x": 456.0,
+      "y": 103.0,
+      "activation": "Lineal"
+    },
+    {
+      "name": "O5",
+      "type": "hidden",
+      "x": 457.0,
+      "y": 327.0,
+      "activation": "Lineal"
+    },
+    {
+      "name": "S1",
+      "type": "output",
+      "x": 614.0,
+      "y": 133.0,
+      "activation": "Lineal"
+    },
+    {
+      "name": "S2",
+      "type": "output",
+      "x": 403.0550898406407,
+      "y": 416.60316008738494,
+      "activation": "Lineal"
+    }
+  ],
+  "connections": [
+    {
+      "from": "X1",
+      "to": "O1",
+      "weight": 0.1
+    },
+    {
+      "from": "X1",
+      "to": "O2",
+      "weight": 0.5
+    },
+    {
+      "from": "X2",
+      "to": "O1",
+      "weight": 0.2
+    },
+    {
+      "from": "X2",
+      "to": "O2",
+      "weight": 0.9
+    },
+    {
+      "from": "O1",
+      "to": "O3",
+      "weight": 0.3
+    },
+    {
+      "from": "O1",
+      "to": "O4",
+      "weight": 0.6
+    },
+    {
+      "from": "O2",
+      "to": "O3",
+      "weight": 0.2
+    },
+    {
+      "from": "O2",
+      "to": "O5",
+      "weight": 0.3
+    },
+    {
+      "from": "O3",
+      "to": "O4",
+      "weight": 0.9
+    },
+    {
+      "from": "O3",
+      "to": "O5",
+      "weight": 0.8
+    },
+    {
+      "from": "O4",
+      "to": "S1",
+      "weight": 1.0
+    },
+    {
+      "from": "O5",
+      "to": "S2",
+      "weight": 1.0
+    }
+  ]
+}
