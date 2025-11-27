@@ -33,8 +33,9 @@ class MenuPrincipal:
         self.last_result = None  # Para almacenar último resultado detallado
         
         # Maximizar ventana para usar pantalla completa
-        from Common.window_utils import maximize_window
+        from Common.window_utils import maximize_window, set_discreet_icon
         maximize_window(self.root)
+        set_discreet_icon(self.root)
         
         self.setup_ui()
         self.setup_keyboard_shortcuts()

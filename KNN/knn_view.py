@@ -4,11 +4,14 @@ Incluye clasificación detallada y optimización de k mediante validación cruza
 """
 
 import tkinter as tk
-from tkinter import ttk, messagebox, filedialog, scrolledtext
+from tkinter import ttk, messagebox, filedialog, scrolledtext, simpledialog
 import json
 import math
+import uuid
 from collections import Counter
+from copy import deepcopy
 from Common.math_formatter import format_math_text
+from Common.example_data import add_example
 from Common.example_selector import ExampleSelectorDialog
 from Common.theory_dialog import open_theory_dialog
 
@@ -20,8 +23,9 @@ class KNNView:
         self.master = master
         self.window = tk.Toplevel(master)
         self.window.title("k-Nearest Neighbors (kNN)")
-        from Common.window_utils import maximize_window
+        from Common.window_utils import maximize_window, set_discreet_icon
         maximize_window(self.window)
+        set_discreet_icon(self.window)
         
         # Datos
         self.training_data = []  # Lista de dicts con coordenadas dinámicas y clase
@@ -193,6 +197,7 @@ class KNNView:
         ttk.Button(action_scrollable, text="Clasificar", command=self.classify_all).pack(fill=tk.X, padx=5, pady=5)
         ttk.Button(action_scrollable, text="Optimizar k (LOOCV)", command=self.optimize_k).pack(fill=tk.X, padx=5, pady=5)
         ttk.Button(action_scrollable, text="Guardar Ejercicio", command=self.save_exercise).pack(fill=tk.X, padx=5, pady=5)
+        ttk.Button(action_scrollable, text="⭐ Guardar como ejemplo", command=self.save_as_example).pack(fill=tk.X, padx=5, pady=5)
         ttk.Button(action_scrollable, text="Cargar Ejercicio", command=self.load_exercise).pack(fill=tk.X, padx=5, pady=5)
         ttk.Button(action_scrollable, text="📘 Ejercicios de ejemplo", command=self.open_examples).pack(fill=tk.X, padx=5, pady=5)
         ttk.Button(action_scrollable, text="📖 Apuntes / Teoría", command=self.open_theory).pack(fill=tk.X, padx=5, pady=5)
@@ -936,9 +941,59 @@ class KNNView:
                 messagebox.showinfo("Éxito", f"Ejercicio guardado en:\n{filename}")
         except Exception as e:
             messagebox.showerror("Error", f"Error al guardar ejercicio:\n{e}")
+
+    def _collect_exercise_data(self):
+        """Construye la configuración completa del ejercicio para guardarlo o crear un ejemplo."""
+        self._update_data()
+
+        if not self.training_data:
+            raise ValueError("No hay datos de entrenamiento registrados.")
+        if not self.instances_to_classify:
+            raise ValueError("No hay instancias para clasificar.")
+
+        return {
+            "nombre_ejercicio": f"Clasificacion_R{self.num_dimensions}_KNN",
+            "k_inicial": self.k_initial,
+            "num_dimensions": self.num_dimensions,
+            "use_weighted": self.use_weighted,
+            "datos_entrenamiento": deepcopy(self.training_data),
+            "instancias_a_clasificar": deepcopy(self.instances_to_classify),
+        }
+
+    def save_as_example(self):
+        """Guarda el ejercicio actual como un ejemplo reutilizable."""
+        try:
+            exercise_data = self._collect_exercise_data()
+        except ValueError as exc:
+            messagebox.showwarning("Advertencia", str(exc))
+            return
+
+        title = simpledialog.askstring("Título del ejemplo", "Ingrese un título para el ejemplo:", parent=self.window)
+        if not title:
+            return
+
+        description = simpledialog.askstring(
+            "Descripción (opcional)",
+            "Agregue una breve descripción del escenario:",
+            parent=self.window
+        )
+
+        example = {
+            "key": f"user_knn_{uuid.uuid4().hex[:8]}",
+            "title": title,
+            "description": description or "Ejercicio guardado desde la vista k-NN.",
+            "data": exercise_data,
+        }
+
+        try:
+            add_example("knn", example)
+            messagebox.showinfo("Ejemplo guardado", "El ejercicio se añadió a los ejemplos disponibles.")
+        except Exception as err:
+            messagebox.showerror("Error", f"No se pudo guardar el ejemplo:\n{err}")
     
     def _apply_exercise_data(self, exercise_data):
         """Carga la información de un ejercicio en la UI."""
+        # Primero configurar dimensiones y tipo (esto debe hacerse antes de configurar datos)
         if 'num_dimensions' in exercise_data:
             self.dimensions_var.set(str(exercise_data['num_dimensions']))
             self.num_dimensions = exercise_data['num_dimensions']
@@ -946,11 +1001,17 @@ class KNNView:
         if 'use_weighted' in exercise_data:
             self.weighted_var.set(exercise_data['use_weighted'])
             self.use_weighted = exercise_data['use_weighted']
+            # Asegurar que los campos se reconfiguran si cambió el tipo
+            if hasattr(self, 'training_vars') and self.training_vars:
+                self._setup_training_data()
+            if hasattr(self, 'instance_vars') and self.instance_vars:
+                self._setup_instances()
         
         if 'k_inicial' in exercise_data:
             self.k_var.set(str(exercise_data['k_inicial']))
             self.k_initial = exercise_data['k_inicial']
         
+        # Configurar datos de entrenamiento
         if 'datos_entrenamiento' in exercise_data:
             training_data = exercise_data['datos_entrenamiento']
             self.num_training_var.set(str(len(training_data)))
@@ -962,8 +1023,15 @@ class KNNView:
                         if coord_key in self.training_vars[i] and coord_key in point:
                             self.training_vars[i][coord_key].set(str(point[coord_key]))
                     if 'clase' in self.training_vars[i] and 'clase' in point:
-                        self.training_vars[i]['clase'].set(str(point['clase']))
+                        # Convertir clase a string si viene como número
+                        clase_val = point['clase']
+                        if isinstance(clase_val, (int, float)):
+                            clase_val = str(int(clase_val))
+                        else:
+                            clase_val = str(clase_val)
+                        self.training_vars[i]['clase'].set(clase_val)
         
+        # Configurar instancias a clasificar
         if 'instancias_a_clasificar' in exercise_data:
             instances = exercise_data['instancias_a_clasificar']
             self.num_instances_var.set(str(len(instances)))

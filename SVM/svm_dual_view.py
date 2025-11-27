@@ -4,9 +4,12 @@ Calcula la matriz de Gram y construye la función objetivo dual W(alpha)
 """
 
 import tkinter as tk
-from tkinter import ttk, messagebox, filedialog, scrolledtext
+from tkinter import ttk, messagebox, filedialog, scrolledtext, simpledialog
 import json
+import uuid
+from copy import deepcopy
 from Common.math_formatter import format_math_text
+from Common.example_data import add_example
 from Common.example_selector import ExampleSelectorDialog
 from Common.theory_dialog import open_theory_dialog
 
@@ -18,8 +21,9 @@ class SVMDualView:
         self.master = master
         self.window = tk.Toplevel(master)
         self.window.title("SVM - Forma Dual (Hard Margin)")
-        from Common.window_utils import maximize_window
+        from Common.window_utils import maximize_window, set_discreet_icon
         maximize_window(self.window)
+        set_discreet_icon(self.window)
         
         # Datos
         self.vectors = []  # Lista de vectores de entrada
@@ -107,6 +111,7 @@ class SVMDualView:
         
         ttk.Button(action_frame, text="▶ Calcular SVM Dual", command=self.calculate_dual).pack(fill=tk.X, padx=5, pady=2)
         ttk.Button(action_frame, text="💾 Guardar Ejercicio", command=self.save_exercise).pack(fill=tk.X, padx=5, pady=2)
+        ttk.Button(action_frame, text="⭐ Guardar como ejemplo", command=self.save_as_example).pack(fill=tk.X, padx=5, pady=2)
         ttk.Button(action_frame, text="📂 Cargar Ejercicio", command=self.load_exercise).pack(fill=tk.X, padx=5, pady=2)
         ttk.Button(action_frame, text="📘 Ejercicios de ejemplo", command=self.open_examples).pack(fill=tk.X, padx=5, pady=2)
         ttk.Button(action_frame, text="📖 Apuntes / Teoría", command=lambda: open_theory_dialog(self.window, "svm_dual")).pack(fill=tk.X, padx=5, pady=2)
@@ -513,6 +518,50 @@ class SVMDualView:
                 messagebox.showinfo("Éxito", f"Ejercicio guardado en:\n{filename}")
         except Exception as e:
             messagebox.showerror("Error", f"Error al guardar ejercicio:\n{e}")
+
+    def _collect_exercise_data(self):
+        """Construye la configuración actual del ejercicio."""
+        self._update_data()
+
+        if not self.vectors or not self.classes:
+            raise ValueError("Debe agregar vectores y clases antes de guardar el ejemplo.")
+
+        return {
+            "num_dimensions": self.num_dimensions,
+            "vectors": deepcopy(self.vectors),
+            "classes": deepcopy(self.classes),
+        }
+
+    def save_as_example(self):
+        """Guarda el ejercicio actual como ejemplo para el selector global."""
+        try:
+            exercise_data = self._collect_exercise_data()
+        except ValueError as exc:
+            messagebox.showwarning("Advertencia", str(exc))
+            return
+
+        title = simpledialog.askstring("Título del ejemplo", "Ingrese un título para el ejemplo:", parent=self.window)
+        if not title:
+            return
+
+        description = simpledialog.askstring(
+            "Descripción (opcional)",
+            "Agregue una breve descripción del ejemplo:",
+            parent=self.window
+        )
+
+        example = {
+            "key": f"user_svm_{uuid.uuid4().hex[:8]}",
+            "title": title,
+            "description": description or "Ejercicio guardado desde SVM Dual.",
+            "data": exercise_data,
+        }
+
+        try:
+            add_example("svm_dual", example)
+            messagebox.showinfo("Ejemplo guardado", "El ejercicio se añadió a los ejemplos disponibles.")
+        except Exception as err:
+            messagebox.showerror("Error", f"No se pudo guardar el ejemplo:\n{err}")
     
     def load_exercise(self):
         """Carga un ejercicio desde un archivo JSON."""

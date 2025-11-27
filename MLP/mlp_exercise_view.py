@@ -18,8 +18,9 @@ class MLPExerciseView:
         self.master = master
         self.window = tk.Toplevel(master)
         self.window.title("Ejercicio MLP - Forward y Backpropagation")
-        from Common.window_utils import maximize_window
+        from Common.window_utils import maximize_window, set_discreet_icon
         maximize_window(self.window)
+        set_discreet_icon(self.window)
         self.window.minsize(1200, 700)
         
         # Variables de configuración

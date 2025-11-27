@@ -68,62 +68,83 @@
     {
       "from": "X1",
       "to": "O1",
-      "weight": 0.1
+      "weight": 0.1,
+      "has_weight": true
     },
     {
       "from": "X1",
       "to": "O2",
-      "weight": 0.5
+      "weight": 0.5,
+      "has_weight": true
     },
     {
       "from": "X2",
       "to": "O1",
-      "weight": 0.2
+      "weight": 0.2,
+      "has_weight": true
     },
     {
       "from": "X2",
       "to": "O2",
-      "weight": 0.9
+      "weight": 0.9,
+      "has_weight": true
     },
     {
       "from": "O1",
       "to": "O3",
-      "weight": 0.3
+      "weight": 0.3,
+      "has_weight": true
     },
     {
       "from": "O1",
       "to": "O4",
-      "weight": 0.6
+      "weight": 0.6,
+      "has_weight": true
     },
     {
       "from": "O2",
       "to": "O3",
-      "weight": 0.2
+      "weight": 0.2,
+      "has_weight": true
     },
     {
       "from": "O2",
       "to": "O5",
-      "weight": 0.3
+      "weight": 0.3,
+      "has_weight": true
     },
     {
       "from": "O3",
       "to": "O4",
-      "weight": 0.9
+      "weight": 0.9,
+      "has_weight": true
     },
     {
       "from": "O3",
       "to": "O5",
-      "weight": 0.8
+      "weight": 0.8,
+      "has_weight": true
     },
     {
       "from": "O4",
       "to": "S1",
-      "weight": 1.0
+      "weight": 1.0,
+      "has_weight": false
     },
     {
       "from": "O5",
       "to": "S2",
-      "weight": 1.0
+      "weight": 1.0,
+      "has_weight": false
     }
-  ]
+  ],
+  "inputs": {
+    "X1": 1.0,
+    "X2": 1.0
+  },
+  "targets": {
+    "S1": 0.0,
+    "S2": 1.0
+  },
+  "learning_rate": 0.1
 }

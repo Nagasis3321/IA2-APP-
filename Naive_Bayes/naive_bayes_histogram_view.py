@@ -4,11 +4,13 @@ Permite resolver ejercicios de clasificación usando Naive Bayes con histogramas
 """
 
 import tkinter as tk
-from tkinter import ttk, messagebox, scrolledtext, filedialog
+from tkinter import ttk, messagebox, scrolledtext, filedialog, simpledialog
 import json
+import uuid
 from Naive_Bayes.naive_bayes_histogram import NaiveBayesHistogram
 from Common.math_formatter import format_math_text
 from Common.example_selector import ExampleSelectorDialog
+from Common.example_data import add_example
 from Common.theory_dialog import open_theory_dialog
 
 
@@ -19,8 +21,9 @@ class NaiveBayesHistogramView:
         self.master = master
         self.window = tk.Toplevel(master)
         self.window.title("Naive Bayes - Histogramas")
-        from Common.window_utils import maximize_window
+        from Common.window_utils import maximize_window, set_discreet_icon
         maximize_window(self.window)
+        set_discreet_icon(self.window)
         self.window.minsize(1600, 900)
         
         # Datos del ejercicio
@@ -174,6 +177,7 @@ class NaiveBayesHistogramView:
         ttk.Button(action_frame, text="▶ Calcular", command=self.calculate_all).pack(fill=tk.X, pady=2)
         ttk.Button(action_frame, text="💾 Guardar Configuración", command=self.save_configuration).pack(fill=tk.X, pady=2)
         ttk.Button(action_frame, text="📂 Cargar Configuración", command=self.load_configuration).pack(fill=tk.X, pady=2)
+        ttk.Button(action_frame, text="⭐ Guardar como ejemplo", command=self.save_as_example).pack(fill=tk.X, pady=2)
         ttk.Button(action_frame, text="📘 Ejercicios de ejemplo", command=self.open_examples).pack(fill=tk.X, pady=2)
         ttk.Button(action_frame, text="📖 Apuntes / Teoría", command=self.open_theory).pack(fill=tk.X, pady=2)
         ttk.Button(action_frame, text="📋 Copiar Resultados", command=self.copy_results).pack(fill=tk.X, pady=2)
@@ -534,122 +538,61 @@ class NaiveBayesHistogramView:
     def _parse_range(self, min_str, max_str):
         """Convierte strings de rango a tuplas (min, max)."""
         try:
-            if min_str.lower() in ['-inf', 'inf', '']:
+            # Manejar min_str
+            if min_str is None or (isinstance(min_str, str) and min_str.strip().lower() in ['-inf', 'inf', '']):
                 min_val = None
-            else:
+            elif isinstance(min_str, (int, float)):
                 min_val = float(min_str)
-            
-            if max_str.lower() in ['inf', '+inf', '']:
-                max_val = None
             else:
+                min_str_clean = str(min_str).strip()
+                if min_str_clean.lower() in ['-inf', 'inf', '']:
+                    min_val = None
+                else:
+                    min_val = float(min_str_clean)
+            
+            # Manejar max_str
+            if max_str is None or (isinstance(max_str, str) and max_str.strip().lower() in ['inf', '+inf', '']):
+                max_val = None
+            elif isinstance(max_str, (int, float)):
                 max_val = float(max_str)
+            else:
+                max_str_clean = str(max_str).strip()
+                if max_str_clean.lower() in ['inf', '+inf', '']:
+                    max_val = None
+                else:
+                    max_val = float(max_str_clean)
             
             return (min_val, max_val)
-        except:
+        except Exception as e:
+            # Si hay error, retornar un rango por defecto que acepte todo
             return (None, None)
     
     def calculate_all(self):
         """Calcula la clasificación de todas las instancias."""
         self.results_text.delete("1.0", tk.END)
-        
+
         try:
-            self._update_data()
-            
-            if not self.classes or not self.attributes:
-                messagebox.showwarning("Advertencia", "Configure clases y atributos primero.")
-                return
-            
-            if not hasattr(self, 'range_vars') or not self.range_vars:
-                messagebox.showwarning("Advertencia", "Configure los rangos para cada atributo primero.")
-                return
-            
-            if not hasattr(self, 'freq_vars') or not self.freq_vars:
-                messagebox.showwarning("Advertencia", "Configure las frecuencias primero.")
-                return
-            
-            if not hasattr(self, 'instance_vars') or not self.instance_vars:
-                messagebox.showwarning("Advertencia", "Configure instancias a clasificar primero.")
-                return
-            
-            # Construir histogram_data
-            histogram_data = {}
-            for attr in self.attributes:
-                if attr not in self.range_vars or attr not in self.freq_vars:
-                    continue
-                
-                histogram_data[attr] = {'ranges': []}
-                
-                # Obtener rangos ordenados
-                range_indices = sorted(self.range_vars[attr].keys())
-                for range_idx in range_indices:
-                    min_str = self.range_vars[attr][range_idx]['min'].get()
-                    max_str = self.range_vars[attr][range_idx]['max'].get()
-                    range_tuple = self._parse_range(min_str, max_str)
-                    histogram_data[attr]['ranges'].append(range_tuple)
-                
-                # Obtener frecuencias por clase
-                for class_name in self.classes:
-                    if class_name not in self.freq_vars[attr]:
-                        histogram_data[attr][class_name] = [0] * len(range_indices)
-                    else:
-                        frequencies = []
-                        for range_idx in range_indices:
-                            try:
-                                freq = int(self.freq_vars[attr][class_name][range_idx].get())
-                                frequencies.append(freq)
-                            except:
-                                frequencies.append(0)
-                        histogram_data[attr][class_name] = frequencies
-            
-            # Crear clasificador
-            nb = NaiveBayesHistogram(histogram_data, self.class_priors, self.total_samples)
-            
-            # Obtener instancias
-            instances_to_classify = []
-            for i in sorted(self.instance_vars.keys()):
-                instance = {}
-                valid = True
-                for attr in self.attributes:
-                    try:
-                        value = float(self.instance_vars[i][attr].get())
-                        instance[attr] = value
-                    except:
-                        valid = False
-                        break
-                
-                if valid:
-                    instances_to_classify.append((f"N{i}", instance))
-            
-            if not instances_to_classify:
-                messagebox.showwarning("Advertencia", "Ingrese valores válidos para las instancias.")
-                return
-            
-            # Mostrar información inicial
-            self._append_results("="*70 + "\n")
-            self._append_results("NAIVE BAYES - HISTOGRAMAS\n")
-            self._append_results("="*70 + "\n\n")
-            
-            # Mostrar configuración
-            self._append_results("=== CONFIGURACIÓN ===\n\n")
-            self._append_results(f"Total de muestras: {self.total_samples:.0f}\n")
-            self._append_results(f"Clases: {', '.join(self.classes)}\n")
-            self._append_results(f"Atributos: {', '.join(self.attributes)}\n\n")
-            
-            # Mostrar probabilidades a priori
-            for class_name in self.classes:
-                prior = self.class_priors[class_name]
-                self._append_results(f"P({class_name}) = {prior:.6f} ({prior*100:.2f}%)\n")
-            
-            self._append_results("\n" + "="*70 + "\n\n")
-            
-            # Clasificar cada instancia
-            for instance_name, instance in instances_to_classify:
-                result = nb.classify(instance)
-                self._display_classification(instance_name, instance, result, nb)
-            
-        except Exception as e:
-            import traceback
-            messagebox.showerror("Error", f"Error en el cálculo: {e}\n\n{traceback.format_exc()}")
+            config = self._build_configuration_dict()
+        except ValueError as e:
+            messagebox.showwarning("Advertencia", str(e))
+            return
+
+        histogram_data = config['histogram_data']
+        nb = NaiveBayesHistogram(histogram_data, self.class_priors, self.total_samples)
+
+        instances_to_classify = [(inst['name'], inst['values']) for inst in config['instances']]
+        if not instances_to_classify:
+            messagebox.showwarning("Advertencia", "Ingrese al menos una instancia válida.")
+            return
+
+        self._append_results("=" * 70 + "\n")
+        self._append_results("NAIVE BAYES - HISTOGRAMAS\n")
+        self._append_results("=" * 70 + "\n\n")
+        self._append_configuration_summary(histogram_data)
+
+        for instance_name, instance in instances_to_classify:
+            result = nb.classify(instance)
+            self._display_classification(instance_name, instance, result, nb)
     
     def _display_classification(self, instance_name, instance, result, nb):
         """Muestra los resultados de clasificación de una instancia."""
@@ -738,6 +681,55 @@ class NaiveBayesHistogramView:
         self._append_results("--- DECISIÓN FINAL ---\n")
         self._append_results(f"Clase asignada: {predicted_class}\n")
         self._append_results(f"Razón: P*({predicted_class}) es la mayor probabilidad a posteriori.\n")
+
+    def _append_configuration_summary(self, histogram_data):
+        """Agrega el bloque de configuración y resumen del escenario."""
+        self._append_results("=== CONFIGURACIÓN ===\n\n")
+        self._append_results(f"Total de muestras: {self.total_samples:.0f}\n")
+        self._append_results(f"Clases: {', '.join(self.classes)}\n")
+        self._append_results(f"Atributos: {', '.join(self.attributes)}\n\n")
+
+        self._append_results("Probabilidades a priori:\n")
+        for class_name in self.classes:
+            prior = self.class_priors.get(class_name, 0.0)
+            self._append_results(f"  P({class_name}) = {prior:.6f} ({prior*100:.2f}%)\n")
+        self._append_results("\n")
+
+        self._append_histogram_summary(histogram_data)
+        self._append_results("\n" + "="*70 + "\n\n")
+
+    def _append_histogram_summary(self, histogram_data):
+        """Describe los rangos y frecuencias que definen el escenario."""
+        self._append_results("=== DATOS DEL ESCENARIO ===\n")
+        for attr in self.attributes:
+            attr_data = histogram_data.get(attr)
+            if not attr_data:
+                continue
+
+            self._append_results(f"--- Atributo {attr} ---\n")
+            ranges = attr_data.get('ranges', [])
+            for idx, range_tuple in enumerate(ranges):
+                min_val, max_val = range_tuple
+                range_str = self._format_range_string(min_val, max_val)
+
+                freq_parts = []
+                for class_name in self.classes:
+                    class_freqs = attr_data.get(class_name, [])
+                    freq = class_freqs[idx] if idx < len(class_freqs) else 0
+                    freq_parts.append(f"{class_name}: {freq}")
+                freq_line = " | ".join(freq_parts)
+
+                self._append_results(f"  Rango {idx+1}: {range_str}\n")
+                self._append_results(f"    Frecuencias: {freq_line}\n")
+
+    def _format_range_string(self, min_val, max_val):
+        if min_val is None and max_val is None:
+            return "(-∞, +∞)"
+        if min_val is None:
+            return f"(-∞, {max_val}]"
+        if max_val is None:
+            return f"[{min_val}, +∞)"
+        return f"[{min_val}, {max_val}]"
     
     def update_font_size(self):
         """Actualiza el tamaño de fuente del área de resultados."""
@@ -779,107 +771,168 @@ class NaiveBayesHistogramView:
     def save_configuration(self):
         """Guarda la configuración actual en un archivo JSON."""
         try:
-            self._update_data()
-            
-            if not self.classes or not self.attributes:
-                messagebox.showwarning("Advertencia", "No hay configuración para guardar. Configure clases y atributos primero.")
-                return
-            
+            config = self._build_configuration_dict()
+        except ValueError as e:
+            messagebox.showwarning("Advertencia", str(e))
+            return
+
+        try:
             filename = filedialog.asksaveasfilename(
                 defaultextension=".json",
                 filetypes=[("JSON files", "*.json"), ("All files", "*.*")],
                 parent=self.window
             )
-            
+
             if filename:
-                # Construir histogram_data para guardar
-                histogram_data = {}
-                if hasattr(self, 'range_vars') and hasattr(self, 'freq_vars'):
-                    for attr in self.attributes:
-                        if attr in self.range_vars and attr in self.freq_vars:
-                            histogram_data[attr] = {'ranges': []}
-                            range_indices = sorted(self.range_vars[attr].keys())
-                            for range_idx in range_indices:
-                                min_str = self.range_vars[attr][range_idx]['min'].get()
-                                max_str = self.range_vars[attr][range_idx]['max'].get()
-                                range_tuple = self._parse_range(min_str, max_str)
-                                histogram_data[attr]['ranges'].append(range_tuple)
-                            
-                            for class_name in self.classes:
-                                if class_name in self.freq_vars[attr]:
-                                    frequencies = []
-                                    for range_idx in range_indices:
-                                        try:
-                                            freq = int(self.freq_vars[attr][class_name][range_idx].get())
-                                            frequencies.append(freq)
-                                        except:
-                                            frequencies.append(0)
-                                    histogram_data[attr][class_name] = frequencies
-                
-                config = {
-                    'total_samples': self.total_samples,
-                    'classes': self.classes,
-                    'class_priors': self.class_priors,
-                    'attributes': self.attributes,
-                    'histogram_data': histogram_data,
-                    'instances': []
-                }
-                
-                # Guardar instancias si existen
-                if hasattr(self, 'instance_vars') and self.instance_vars:
-                    for i in sorted(self.instance_vars.keys()):
-                        instance = {}
-                        valid = True
-                        for attr in self.attributes:
-                            try:
-                                value = float(self.instance_vars[i][attr].get())
-                                instance[attr] = value
-                            except:
-                                valid = False
-                                break
-                        if valid:
-                            config['instances'].append({
-                                'name': f"N{i}",
-                                'values': instance
-                            })
-                
                 with open(filename, 'w', encoding='utf-8') as f:
                     json.dump(config, f, indent=2, ensure_ascii=False)
-                
                 messagebox.showinfo("Éxito", f"Configuración guardada en:\n{filename}")
         except Exception as e:
             messagebox.showerror("Error", f"Error al guardar configuración:\n{e}")
+
+    def save_as_example(self):
+        """Guarda la configuración actual como un ejemplo reutilizable."""
+        try:
+            config = self._build_configuration_dict()
+            self._validate_example_data(config)
+        except Exception as e:
+            messagebox.showerror("Error al guardar ejemplo", str(e))
+            return
+
+        title = simpledialog.askstring("Título del ejemplo", "Ingrese un título para el ejemplo:", parent=self.window)
+        if not title:
+            return
+
+        description = simpledialog.askstring(
+            "Descripción (opcional)",
+            "Ingrese una breve descripción para el ejemplo:",
+            parent=self.window
+        )
+
+        example = {
+            "key": f"user_nbh_{uuid.uuid4().hex[:8]}",
+            "title": title,
+            "description": description or "Ejemplo guardado desde Naive Bayes - Histogramas.",
+            "data": config,
+        }
+
+        try:
+            add_example("naive_bayes_histogram", example)
+            messagebox.showinfo("Ejemplo guardado", "El ejercicio fue agregado a los ejemplos disponibles.")
+        except Exception as err:
+            messagebox.showerror("Error", f"No se pudo guardar el ejemplo:\n{err}")
+
+    def _build_configuration_dict(self):
+        """Construye el diccionario completo del ejercicio actual."""
+        self._update_data()
+
+        if not self.classes or not self.attributes:
+            raise ValueError("Configure clases y atributos primero.")
+
+        if not hasattr(self, 'range_vars') or not self.range_vars:
+            raise ValueError("Configure primero los rangos para cada atributo.")
+
+        if not hasattr(self, 'freq_vars') or not self.freq_vars:
+            raise ValueError("Configure primero las frecuencias del histograma.")
+
+        class_counts = {class_name: 0 for class_name in self.classes}
+        histogram_data = {}
+
+        for attr in self.attributes:
+            if attr not in self.range_vars:
+                raise ValueError(f"Faltan rangos para el atributo {attr}.")
+
+            histogram_data[attr] = {'ranges': []}
+            range_indices = sorted(self.range_vars[attr].keys())
+
+            for range_idx in range_indices:
+                min_str = self.range_vars[attr][range_idx]['min'].get()
+                max_str = self.range_vars[attr][range_idx]['max'].get()
+                histogram_data[attr]['ranges'].append(self._parse_range(min_str, max_str))
+
+            freq_map = self.freq_vars.get(attr, {})
+            for class_name in self.classes:
+                frequencies = []
+                class_freqs = freq_map.get(class_name, {})
+
+                for range_idx in range_indices:
+                    freq_value = 0
+                    if range_idx in class_freqs:
+                        try:
+                            freq_value = int(class_freqs[range_idx].get())
+                        except:
+                            freq_value = 0
+
+                    frequencies.append(freq_value)
+
+                histogram_data[attr][class_name] = frequencies
+                class_counts[class_name] = max(class_counts[class_name], sum(frequencies))
+
+        instances = []
+        if not hasattr(self, 'instance_vars') or not self.instance_vars:
+            raise ValueError("Configure instancias a clasificar primero.")
+
+        for i in sorted(self.instance_vars.keys()):
+            values = {}
+            valid = True
+            for attr in self.attributes:
+                try:
+                    values[attr] = float(self.instance_vars[i][attr].get())
+                except:
+                    valid = False
+                    break
+
+            if valid:
+                instances.append({'name': f"N{i}", 'values': values})
+
+        if not instances:
+            raise ValueError("Ingrese al menos una instancia válida para clasificar.")
+
+        self.histogram_data = histogram_data
+
+        return {
+            'total_samples': self.total_samples,
+            'classes': self.classes,
+            'class_priors': self.class_priors,
+            'class_counts': class_counts,
+            'attributes': self.attributes,
+            'histogram_data': histogram_data,
+            'instances': instances
+        }
     
     def _apply_configuration_data(self, config):
         """Carga una configuración de histograma desde un dict."""
+        # 1. Configurar total_samples primero
         if 'total_samples' in config:
-            self.total_samples_var.set(str(config['total_samples']))
+            self.total_samples_var.set(str(int(config['total_samples'])))
+            self.total_samples = float(config['total_samples'])
         
+        # 2. Configurar clases y priors
         if 'classes' in config:
             self.classes = config['classes']
             self.num_classes_var.set(str(len(self.classes)))
             self._setup_classes()
-            
-            if 'class_priors' in config:
-                self.class_priors = config['class_priors']
-                for i, class_name in enumerate(self.classes, 1):
-                    orig_key = f"C{i}"
-                    if orig_key in self.class_vars:
-                        self.class_vars[orig_key].set(class_name)
-                    if orig_key in self.prior_vars and class_name in config['class_priors']:
-                        prior_pct = config['class_priors'][class_name] * 100
-                        self.prior_vars[orig_key].set(str(prior_pct))
+            self._load_class_information(config)
         
+        # 3. Configurar atributos
         if 'attributes' in config:
             self.attributes = config['attributes']
             self.num_attrs_var.set(str(len(self.attributes)))
             self._setup_attributes()
             
-            for i, attr_name in enumerate(self.attributes, 1):
+            updated_attrs = []
+            for i in range(1, len(self.attributes) + 1):
                 orig_key = f"d{i}"
                 if orig_key in self.attr_vars:
+                    attr_name = config['attributes'][i-1] if i-1 < len(config['attributes']) else self.attr_vars[orig_key].get().strip()
                     self.attr_vars[orig_key].set(attr_name)
+                    updated_attrs.append(attr_name)
+                else:
+                    default_attr = self.attributes[i-1] if i-1 < len(self.attributes) else f"d{i}"
+                    updated_attrs.append(default_attr)
+            self.attributes = updated_attrs
         
+        # 4. Cargar histogram_data (rangos y frecuencias)
         if 'histogram_data' in config:
             # Asegurarse de que los atributos estén configurados primero
             if not hasattr(self, 'attributes') or not self.attributes:
@@ -891,6 +944,9 @@ class NaiveBayesHistogramView:
             if not hasattr(self, 'range_vars'):
                 self.range_vars = {}
             
+            # Limpiar range_vars antes de cargar nuevos
+            self.range_vars = {}
+            
             # Cargar rangos usando los nombres de atributos actuales
             for attr, attr_data in config['histogram_data'].items():
                 # Verificar que el atributo existe en self.attributes
@@ -898,13 +954,29 @@ class NaiveBayesHistogramView:
                     continue
                     
                 if 'ranges' in attr_data:
-                    if attr not in self.range_vars:
-                        self.range_vars[attr] = {}
-                    # Limpiar rangos anteriores para este atributo
                     self.range_vars[attr] = {}
-                    for range_idx, (min_val, max_val) in enumerate(attr_data['ranges']):
-                        min_str = "-inf" if min_val is None else str(min_val)
-                        max_str = "+inf" if max_val is None else str(max_val)
+                    for range_idx, range_tuple in enumerate(attr_data['ranges']):
+                        # Manejar diferentes formatos de rangos (list o tuple)
+                        if isinstance(range_tuple, (list, tuple)) and len(range_tuple) == 2:
+                            min_val, max_val = range_tuple
+                        else:
+                            continue
+                        
+                        # Convertir None a string "-inf" o "+inf" para mostrar en UI
+                        if min_val is None:
+                            min_str = "-inf"
+                        elif isinstance(min_val, (int, float)):
+                            min_str = str(min_val)
+                        else:
+                            min_str = str(min_val)
+                        
+                        if max_val is None:
+                            max_str = "+inf"
+                        elif isinstance(max_val, (int, float)):
+                            max_str = str(max_val)
+                        else:
+                            max_str = str(max_val)
+                        
                         self.range_vars[attr][range_idx] = {
                             'min': tk.StringVar(value=min_str),
                             'max': tk.StringVar(value=max_str),
@@ -913,8 +985,10 @@ class NaiveBayesHistogramView:
             # Llamar a _setup_ranges después de cargar todos los rangos
             self._setup_ranges()
             
+            # Cargar frecuencias
             if not hasattr(self, 'freq_vars'):
                 self.freq_vars = {}
+            
             for attr, attr_data in config['histogram_data'].items():
                 # Verificar que el atributo existe
                 if attr not in self.attributes:
@@ -922,24 +996,44 @@ class NaiveBayesHistogramView:
                     
                 if attr not in self.freq_vars:
                     self.freq_vars[attr] = {}
+                
+                # Asegurar que las clases estén configuradas
+                if not hasattr(self, 'classes') or not self.classes:
+                    continue
+                
                 for class_name in self.classes:
                     if class_name in attr_data:
                         if class_name not in self.freq_vars[attr]:
                             self.freq_vars[attr][class_name] = {}
-                        for range_idx, freq in enumerate(attr_data[class_name]):
-                            self.freq_vars[attr][class_name][range_idx] = tk.StringVar(value=str(freq))
+                        # Asegurar que las frecuencias sean una lista
+                        freqs = attr_data[class_name]
+                        if isinstance(freqs, list):
+                            for range_idx, freq in enumerate(freqs):
+                                self.freq_vars[attr][class_name][range_idx] = tk.StringVar(value=str(int(freq)))
+            
+            # Configurar tabla de frecuencias después de cargar todo
             self._setup_frequencies_table()
         
+        # 5. Cargar instancias
         if 'instances' in config and config['instances']:
             self.num_instances_var.set(str(len(config['instances'])))
             self._setup_instances()
             for idx, inst_data in enumerate(config['instances'], 1):
                 if idx in self.instance_vars and 'values' in inst_data:
-                    for attr, value in inst_data['values'].items():
-                        for orig_attr_key, attr_var in self.attr_vars.items():
-                            if attr_var.get().strip() == attr and attr in self.instance_vars[idx]:
-                                self.instance_vars[idx][attr].set(str(value))
-                                break
+                    for attr_name_in_json, value in inst_data['values'].items():
+                        # Buscar el atributo por nombre actual (puede ser diferente al nombre en JSON)
+                        # Primero intentar con el nombre exacto
+                        if attr_name_in_json in self.instance_vars[idx]:
+                            self.instance_vars[idx][attr_name_in_json].set(str(value))
+                        else:
+                            # Buscar por nombre en attr_vars
+                            for orig_attr_key, attr_var in self.attr_vars.items():
+                                if attr_var.get().strip() == attr_name_in_json:
+                                    # El atributo existe, usar el nombre actual
+                                    current_attr_name = attr_var.get().strip()
+                                    if current_attr_name in self.instance_vars[idx]:
+                                        self.instance_vars[idx][current_attr_name].set(str(value))
+                                    break
         
         self._update_scroll()
 
@@ -972,12 +1066,83 @@ class NaiveBayesHistogramView:
         )
 
     def _validate_example_data(self, data):
-        required = ['classes', 'attributes', 'histogram_data', 'class_priors', 'total_samples', 'instances']
+        required = ['classes', 'attributes', 'histogram_data', 'instances']
         for field in required:
             if field not in data:
                 raise ValueError(f"Falta el campo '{field}' en el ejemplo.")
+        if 'class_priors' not in data and 'class_counts' not in data:
+            raise ValueError("El ejemplo debe proporcionar 'class_priors' o 'class_counts'.")
         if not data['histogram_data']:
             raise ValueError("El ejemplo no contiene información de histogramas.")
+
+    def _load_class_information(self, config):
+        """Establece los priors y total_samples en base a la configuración."""
+        class_counts = config.get('class_counts', {})
+        class_priors_cfg = config.get('class_priors', {})
+        histogram_data = config.get('histogram_data', {})
+
+        derived_total = self._derive_total_samples(config.get('total_samples'), class_counts, histogram_data)
+        self.total_samples = derived_total
+        self.total_samples_var.set(str(int(derived_total)) if derived_total else "0")
+
+        priors = {}
+        if class_priors_cfg:
+            for class_name in self.classes:
+                priors[class_name] = float(class_priors_cfg.get(class_name, 0.0))
+        elif class_counts and derived_total > 0:
+            for class_name in self.classes:
+                priors[class_name] = float(class_counts.get(class_name, 0)) / derived_total
+        else:
+            uniform = 1.0 / max(len(self.classes), 1)
+            for class_name in self.classes:
+                priors[class_name] = uniform
+
+        priors = self._normalize_priors(priors)
+        self.class_priors = priors
+
+        for i, class_name in enumerate(self.classes, 1):
+            orig_key = f"C{i}"
+            if orig_key in self.class_vars:
+                self.class_vars[orig_key].set(class_name)
+            if orig_key in self.prior_vars and class_name in priors:
+                self.prior_vars[orig_key].set(str(priors[class_name] * 100))
+
+    def _derive_total_samples(self, total_samples_cfg, class_counts, histogram_data):
+        if total_samples_cfg is not None:
+            try:
+                return float(total_samples_cfg)
+            except:
+                pass
+
+        if class_counts:
+            total = 0.0
+            for value in class_counts.values():
+                try:
+                    total += float(value)
+                except:
+                    continue
+            if total > 0:
+                return total
+
+        max_sum = 0.0
+        for attr_data in histogram_data.values():
+            for class_name, freqs in attr_data.items():
+                if class_name == 'ranges':
+                    continue
+                if isinstance(freqs, list):
+                    total = sum(float(f) for f in freqs if isinstance(f, (int, float)))
+                    max_sum = max(max_sum, total)
+        if max_sum > 0:
+            return max_sum
+
+        return float(self.total_samples or 0)
+
+    def _normalize_priors(self, priors):
+        total = sum(priors.values())
+        if total <= 0:
+            uniform = 1.0 / max(len(priors), 1)
+            return {k: uniform for k in priors}
+        return {k: v / total for k, v in priors.items()}
 
     def open_theory(self):
         """Muestra la teoría asociada."""

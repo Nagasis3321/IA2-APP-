@@ -9,12 +9,14 @@ Permite:
 
 import csv
 import io
+import uuid
 import tkinter as tk
-from tkinter import ttk, messagebox, filedialog
+from tkinter import ttk, messagebox, filedialog, simpledialog
 
 import numpy as np
 from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg
 from matplotlib.figure import Figure
+from Common.example_data import add_example
 from Common.math_formatter import format_math_text
 from Common.example_selector import ExampleSelectorDialog
 from Common.theory_dialog import open_theory_dialog
@@ -39,8 +41,9 @@ class PerceptronSingleLayerView:
         self.master = master
         self.window = tk.Toplevel(master)
         self.window.title("Perceptrón de una sola capa")
-        from Common.window_utils import maximize_window
+        from Common.window_utils import maximize_window, set_discreet_icon
         maximize_window(self.window)
+        set_discreet_icon(self.window)
 
         self._setup_variables()
         self._setup_layout()
@@ -50,6 +53,10 @@ class PerceptronSingleLayerView:
         self.theta_var = tk.StringVar(value="0.5")
         self.w_init_var = tk.StringVar(value="0.4,0.2,0.1")
         self.max_epochs_var = tk.StringVar(value="1000")
+        # Opción para elegir el tipo de función escalón
+        # True: y=1 si NET >= theta, y=0 si NET < theta
+        # False: y=1 si NET > theta, y=0 si NET <= theta (comportamiento original)
+        self.step_function_type = tk.BooleanVar(value=False)  # False = ">", True = ">="
 
         self.last_w_pinv = None
         self.last_w_iter = None
@@ -74,16 +81,42 @@ class PerceptronSingleLayerView:
 
         grid_items = [
             ("η (learning rate)", self.eta_var),
-            ("θ (umbral, referencial)", self.theta_var),
+            ("θ (escalón)", self.theta_var),
             ("Pesos iniciales (w0,w1,...)", self.w_init_var),
             ("Máx. épocas", self.max_epochs_var),
         ]
+        
         for idx, (label, var) in enumerate(grid_items):
             ttk.Label(params, text=label).grid(row=idx, column=0, sticky="w", pady=2)
-            ttk.Entry(params, textvariable=var, width=18).grid(row=idx, column=1, sticky="w", pady=2, padx=5)
+            entry = ttk.Entry(params, textvariable=var, width=18)
+            entry.grid(row=idx, column=1, sticky="w", pady=2, padx=5)
+            
+            # Agregar ayuda para theta (escalón)
+            if idx == 1:  # theta es el segundo item (índice 1)
+                help_label = ttk.Label(params, text="(define y=1 o y=0)", font=('Arial', 8), foreground='#666666')
+                help_label.grid(row=idx, column=2, sticky="w", padx=(5, 0))
+        
+        # Opción para elegir el tipo de función escalón
+        step_frame = ttk.Frame(params)
+        step_frame.grid(row=len(grid_items), column=0, columnspan=2, sticky="w", pady=(5, 0))
+        ttk.Label(step_frame, text="Tipo de función escalón (usa θ):", font=('Arial', 9, 'bold')).pack(side=tk.LEFT, padx=(0, 5))
+        
+        ttk.Radiobutton(
+            step_frame, 
+            text="y=1 si NET > θ, y=0 si NET ≤ θ", 
+            variable=self.step_function_type, 
+            value=False
+        ).pack(side=tk.LEFT, padx=2)
+        
+        ttk.Radiobutton(
+            step_frame, 
+            text="y=1 si NET ≥ θ, y=0 si NET < θ", 
+            variable=self.step_function_type, 
+            value=True
+        ).pack(side=tk.LEFT, padx=2)
 
         ttk.Button(params, text="Resolver (ambos métodos)", command=self.run_both).grid(
-            row=len(grid_items), column=0, columnspan=2, pady=(10, 0), sticky="ew"
+            row=len(grid_items) + 1, column=0, columnspan=2, pady=(10, 0), sticky="ew"
         )
 
     def _setup_data_panel(self, container):
@@ -105,6 +138,7 @@ class PerceptronSingleLayerView:
         ttk.Button(btn_frame, text="💾 Guardar CSV", command=self.save_csv).pack(side=tk.LEFT, padx=5)
         ttk.Button(btn_frame, text="📘 Ejercicios de ejemplo", command=self.open_examples).pack(side=tk.LEFT, padx=5)
         ttk.Button(btn_frame, text="📖 Apuntes / Teoría", command=self.open_theory).pack(side=tk.LEFT, padx=5)
+        ttk.Button(btn_frame, text="⭐ Guardar como ejemplo", command=self.save_as_example).pack(side=tk.LEFT, padx=5)
 
     def _setup_results_panel(self, container):
         results = ttk.LabelFrame(container, text="Resultados", padding=10)
@@ -204,6 +238,8 @@ class PerceptronSingleLayerView:
             self.w_init_var.set(str(params["w_init"]))
         if "max_epochs" in params:
             self.max_epochs_var.set(str(params["max_epochs"]))
+        if "step_type" in params:
+            self.step_function_type.set(bool(params["step_type"]))
 
         self.results_text.delete("1.0", tk.END)
 
@@ -215,6 +251,58 @@ class PerceptronSingleLayerView:
         for field in mandatory:
             if field not in params:
                 raise ValueError(f"Falta el parámetro '{field}' en el ejemplo.")
+
+    def _collect_example_data(self):
+        """Construye el CSV y parámetros para el ejemplo actual."""
+        csv_text = self.data_text.get("1.0", tk.END).strip()
+        if not csv_text:
+            raise ValueError("El área de datos está vacía.")
+
+        params = {
+            "eta": self.eta_var.get().strip(),
+            "theta": self.theta_var.get().strip(),
+            "w_init": self.w_init_var.get().strip(),
+            "max_epochs": self.max_epochs_var.get().strip(),
+            "step_type": self.step_function_type.get(),
+        }
+
+        example = {
+            "csv": csv_text,
+            "params": params,
+        }
+        self._validate_example_data(example)
+        return example
+
+    def save_as_example(self):
+        """Guarda los datos actuales como un ejemplo nuevo."""
+        try:
+            example_data = self._collect_example_data()
+        except Exception as exc:
+            messagebox.showwarning("Advertencia", str(exc))
+            return
+
+        title = simpledialog.askstring("Título del ejemplo", "Ingrese un título descriptivo:", parent=self.window)
+        if not title:
+            return
+
+        description = simpledialog.askstring(
+            "Descripción (opcional)",
+            "Agregue una breve descripción del ejemplo:",
+            parent=self.window
+        )
+
+        example = {
+            "key": f"user_perc_{uuid.uuid4().hex[:8]}",
+            "title": title,
+            "description": description or "Ejemplo guardado desde perceptrón monocapa.",
+            "data": example_data,
+        }
+
+        try:
+            add_example("perceptron", example)
+            messagebox.showinfo("Ejemplo guardado", "El ejemplo se añadió a la lista de ejercicios disponibles.")
+        except Exception as err:
+            messagebox.showerror("Error", f"No se pudo guardar el ejemplo:\n{err}")
 
     def open_theory(self):
         """Muestra la guía teórica del perceptrón."""
@@ -313,7 +401,11 @@ class PerceptronSingleLayerView:
             errors = 0
             for idx, (xi, d01) in enumerate(zip(A, classes01), start=1):
                 V = float(np.dot(w, xi))
-                y = 1 if V > theta else 0
+                # Aplicar función escalón según el tipo seleccionado
+                if self.step_function_type.get():  # y=1 si NET >= theta
+                    y = 1 if V >= theta else 0
+                else:  # y=1 si NET > theta (comportamiento original)
+                    y = 1 if V > theta else 0
                 error = d01 - y
                 delta = eta * error * xi
                 w = w + delta
@@ -448,15 +540,15 @@ class PerceptronSingleLayerView:
         lines.append("\n" + "="*70 + "\n\n")
         
         # MÉTODO ITERATIVO PRIMERO
-        lines.append(self._format_iterative_method_new(iterative_info, feature_names, w_init, eta, theta, A, classes, rows))
+        lines.append(self._format_iterative_method_new(iterative_info, feature_names, w_init, eta, theta, A, classes, rows, self.step_function_type.get()))
         lines.append("\n\n" + "="*70 + "\n\n")
         
         # MÉTODO ANALÍTICO
-        lines.append(self._format_analytic_method_new(dataset, analytic_info, theta))
+        lines.append(self._format_analytic_method_new(dataset, analytic_info, theta, self.step_function_type.get()))
         lines.append("\n\n" + "="*70 + "\n\n")
         
         # COMPARACIÓN FINAL
-        lines.append(self._format_comparison(iterative_info, analytic_info, classes, theta))
+        lines.append(self._format_comparison(iterative_info, analytic_info, classes, theta, self.step_function_type.get()))
         
         return "\n".join(lines)
 
@@ -568,7 +660,7 @@ class PerceptronSingleLayerView:
         
         return "\n".join(lines)
     
-    def _format_iterative_method_new(self, iterative_info, feature_names, w_init, eta, theta, A, classes, rows):
+    def _format_iterative_method_new(self, iterative_info, feature_names, w_init, eta, theta, A, classes, rows, step_type=False):
         """Formatea el método iterativo con el formato exacto solicitado."""
         lines = []
         lines.append("\n" + "="*70 + "\n\n")
@@ -579,7 +671,11 @@ class PerceptronSingleLayerView:
         lines.append("--- CONFIGURACIÓN ---\n")
         num_patterns = len(classes)
         lines.append(f"Patrones (P): {num_patterns}. N_iteraciones/época: {num_patterns}\n")
-        lines.append(f"Clase deseada: d in {{0, 1}}. Función de Activación: y=1 si Net > {theta}, y=0 si Net <= {theta}\n")
+        # Mostrar función de activación según el tipo seleccionado
+        if step_type:
+            lines.append(f"Clase deseada: d in {{0, 1}}. Función de Activación: y=1 si Net ≥ {theta}, y=0 si Net < {theta}\n")
+        else:
+            lines.append(f"Clase deseada: d in {{0, 1}}. Función de Activación: y=1 si Net > {theta}, y=0 si Net ≤ {theta}\n")
         lines.append(f"Parámetros: eta (η)={eta}, umbral (θ)={theta}\n")
         w_init_str = ", ".join([f"{w:.4f}" for w in w_init])
         lines.append(f"Pesos iniciales: W = [w0, w1, w2] = [{w_init_str}] (w0 es el bias)\n\n")
@@ -765,7 +861,7 @@ class PerceptronSingleLayerView:
         
         return "\n".join(lines)
     
-    def _format_analytic_method_new(self, dataset, analytic_info, theta):
+    def _format_analytic_method_new(self, dataset, analytic_info, theta, step_type=False):
         """Formatea el método analítico con el formato exacto solicitado."""
         A = dataset["A"]
         rows = dataset["rows"]
@@ -945,7 +1041,7 @@ class PerceptronSingleLayerView:
         
         return "\n".join(lines)
     
-    def _format_comparison(self, iterative_info, analytic_info, classes, theta):
+    def _format_comparison(self, iterative_info, analytic_info, classes, theta, step_type=False):
         """Formatea la comparación final entre métodos."""
         lines = []
         lines.append("REPORTE COMPLETO - PERCEPTRÓN\n")
@@ -1001,6 +1097,7 @@ class PerceptronSingleLayerView:
         lines.append("\n    Net = W0*1 + " + " + ".join([f"W{i+1}*{feature_names[i]}" for i in range(len(feature_names))]) + "\n")
         lines.append("    \n")
         lines.append("\n* **Función de Activación (Salida y):** Función escalón (Umbral theta = " + str(theta) + ").\n")
+        # Mostrar función según el tipo seleccionado (esto se actualizará cuando se use step_type)
         lines.append("\n    y = 1 si Net > " + str(theta) + "\n")
         lines.append("    y = 0 si Net <= " + str(theta) + "\n")
         lines.append("    \n")
@@ -1020,13 +1117,13 @@ class PerceptronSingleLayerView:
         lines.append("\n---\n")
         lines.append("\n#### 3. DESGLOSE DE CÁLCULOS (TODAS LAS ITERACIONES)\n")
         lines.append("\n*Nota: Se muestran TODAS las iteraciones para demostrar el proceso completo. Las iteraciones con error actualizan los pesos, las sin error confirman la clasificación correcta.*\n")
-        lines.append(self._format_error_details(iterative_info, feature_names, w_init, eta, theta))
+        lines.append(self._format_error_details(iterative_info, feature_names, w_init, eta, theta, self.step_function_type.get()))
         lines.append("\n---\n")
         lines.append("\n#### 4. RESUMEN POR RONDA DE ENTRENAMIENTO\n")
         lines.append(self._format_epoch_summary_table(iterative_info, len(classes)))
         lines.append("\n---\n")
         lines.append("\n#### 5. VERIFICACIÓN FINAL (CONVERGENCIA)\n")
-        lines.append(self._format_final_verification(iterative_info, feature_names, theta, A, classes))
+        lines.append(self._format_final_verification(iterative_info, feature_names, theta, A, classes, self.step_function_type.get()))
         
         return "\n".join(lines)
     
@@ -1051,7 +1148,7 @@ class PerceptronSingleLayerView:
         vec_str = ", ".join([f"{val:8.6f}" for val in vector])
         return indent + "[" + vec_str + "]"
 
-    def _format_iteration_table_ascii(self, iterative_info, feature_names, w_init, eta, theta):
+    def _format_iteration_table_ascii(self, iterative_info, feature_names, w_init, eta, theta, step_type=False):
         """Formatea la tabla de iteraciones con formato ASCII exacto."""
         lines = []
         
@@ -1090,7 +1187,7 @@ class PerceptronSingleLayerView:
         lines.append(header)
         return "\n".join(lines)
     
-    def _format_error_details(self, iterative_info, feature_names, w_init, eta, theta):
+    def _format_error_details(self, iterative_info, feature_names, w_init, eta, theta, step_type=False):
         """Formatea el desglose detallado de TODAS las iteraciones (con y sin error)."""
         lines = []
         current_w = w_init.copy()
@@ -1130,8 +1227,12 @@ class PerceptronSingleLayerView:
             net_calc = " + ".join(net_calc_terms)
             lines.append(f"* **Net:** {net_calc} = **{step['V']:.4f}**\n")
             
-            # Salida
-            lines.append(f"* **Salida (y):** {step['y']} (porque Net={step['V']:.1f} {'>' if step['V'] > theta else '<='} {theta})\n")
+            # Salida - usar el tipo de función escalón seleccionado
+            if step_type:
+                condition_str = '≥' if step['V'] >= theta else '<'
+            else:
+                condition_str = '>' if step['V'] > theta else '≤'
+            lines.append(f"* **Salida (y):** {step['y']} (porque Net={step['V']:.1f} {condition_str} {theta})\n")
             lines.append(f"* **Error (E):** {step['d']} - {step['y']} = **{step['error']}**\n")
             
             if has_error:
@@ -1208,7 +1309,7 @@ class PerceptronSingleLayerView:
         
         return "\n".join(lines)
     
-    def _format_final_verification(self, iterative_info, feature_names, theta, A, classes):
+    def _format_final_verification(self, iterative_info, feature_names, theta, A, classes, step_type=False):
         """Formatea la verificación final."""
         lines = []
         w_final = iterative_info["w_final"]
@@ -1225,12 +1326,17 @@ class PerceptronSingleLayerView:
         
         for idx, (xi, clase) in enumerate(zip(A, classes), start=1):
             Net = float(np.dot(w_final, xi))
-            predicted = 1 if Net > theta else 0
+            # Aplicar función escalón según el tipo
+            if step_type:
+                predicted = 1 if Net >= theta else 0
+                salida_str = f"{predicted} ({'≥' if Net >= theta else '<'} {theta})"
+            else:
+                predicted = 1 if Net > theta else 0
+                salida_str = f"{predicted} ({'>' if Net > theta else '≤'} {theta})"
             acierto = "OK      " if predicted == clase else "ERROR   "
             
             # Calcular la expresión de Net
             net_expr = f"{w_final[0]:.1f} - {abs(w_final[1]):.1f}({xi[1]:.0f}) - {abs(w_final[2]):.1f}({xi[2]:.0f}) = {Net:.4f}"
-            salida_str = f"{predicted} ({'>' if Net > theta else '<='} {theta})"
             
             lines.append(f"| p{idx:<4} | {xi[1]:<5.0f} | {xi[2]:<5.0f} | {clase:<7} | {net_expr:<23} | {salida_str:<11} | {acierto} |")
         

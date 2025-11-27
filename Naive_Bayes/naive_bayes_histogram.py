@@ -58,15 +58,21 @@ class NaiveBayesHistogram:
             Índice del rango correspondiente
         """
         for i, (min_val, max_val) in enumerate(ranges):
+            # Validar que el rango tenga al menos un límite definido
+            if min_val is None and max_val is None:
+                # Rango (-inf, +inf) - acepta cualquier valor
+                return i
+            
             if min_val is None:  # Rango (-inf, max)
-                if value < max_val:
+                if max_val is not None and value < max_val:
                     return i
             elif max_val is None:  # Rango (min, +inf)
-                if value >= min_val:
+                if min_val is not None and value >= min_val:
                     return i
             else:  # Rango [min, max)
-                if min_val <= value < max_val:
-                    return i
+                if min_val is not None and max_val is not None:
+                    if min_val <= value < max_val:
+                        return i
         
         # Si no se encuentra, retornar el último rango
         return len(ranges) - 1

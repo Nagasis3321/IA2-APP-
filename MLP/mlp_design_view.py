@@ -6,7 +6,10 @@ Permite diseñar la red visualmente sin cálculos.
 import tkinter as tk
 from tkinter import ttk, messagebox, simpledialog, scrolledtext
 import json
+import uuid
+from copy import deepcopy
 
+from Common.example_data import add_example
 from Common.example_selector import ExampleSelectorDialog
 from Common.theory_dialog import open_theory_dialog
 
@@ -209,8 +212,9 @@ class MLPDesignView:
         self.master = master
         self.window = tk.Toplevel(master)
         self.window.title("Diseño Visual MLP - Construcción de Red")
-        from Common.window_utils import maximize_window
+        from Common.window_utils import maximize_window, set_discreet_icon
         maximize_window(self.window)
+        set_discreet_icon(self.window)
         self.window.minsize(1600, 900)
         
         self.canvas = None
@@ -342,6 +346,7 @@ class MLPDesignView:
         ttk.Button(manage_frame, text="🗑️ Eliminar Seleccionado", command=self.delete_selected).pack(fill=tk.X, pady=2)
         ttk.Button(manage_frame, text="🗑️ Limpiar Todo", command=self.clear_canvas).pack(fill=tk.X, pady=2)
         ttk.Button(manage_frame, text="📘 Ejemplos de Redes", command=self.open_examples).pack(fill=tk.X, pady=2)
+        ttk.Button(manage_frame, text="⭐ Guardar como ejemplo", command=self.save_as_example).pack(fill=tk.X, pady=2)
         ttk.Button(manage_frame, text="💾 Guardar Red", command=self.save_network).pack(fill=tk.X, pady=2)
         ttk.Button(manage_frame, text="📂 Cargar Red", command=self.load_network).pack(fill=tk.X, pady=2)
         ttk.Button(manage_frame, text="▶ Abrir Vista de Cálculo", command=self.open_calculation_view).pack(fill=tk.X, pady=2)
@@ -1069,6 +1074,36 @@ class MLPDesignView:
             except Exception as e:
                 # Mostrar error en la estructura
                 self.structure_text.insert(tk.END, f"\nERROR al guardar: {e}\n")
+
+    def save_as_example(self):
+        """Guarda la red actual como ejemplo para el selector global."""
+        data = self.get_network_data()
+        if not data['neurons']:
+            messagebox.showwarning("Advertencia", "La red debe contener al menos una neurona.")
+            return
+
+        title = simpledialog.askstring("Título del ejemplo", "Ingrese un título para el ejemplo:", parent=self.window)
+        if not title:
+            return
+
+        description = simpledialog.askstring(
+            "Descripción (opcional)",
+            "Agregue una breve descripción para el ejemplo:",
+            parent=self.window
+        )
+
+        example = {
+            "key": f"user_mlp_design_{uuid.uuid4().hex[:8]}",
+            "title": title,
+            "description": description or "Red creada desde el diseñador visual.",
+            "data": deepcopy(data),
+        }
+
+        try:
+            add_example("mlp_design", example)
+            messagebox.showinfo("Ejemplo guardado", "La red se agregó a los ejemplos disponibles.")
+        except Exception as err:
+            messagebox.showerror("Error", f"No se pudo guardar el ejemplo:\n{err}")
     
     def load_network(self):
         """Carga una red desde un archivo JSON."""

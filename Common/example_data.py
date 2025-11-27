@@ -8,10 +8,13 @@ Cada ejemplo incluye:
 - data: estructura de datos nativa que cada vista puede cargar directamente
 """
 
+import json
+import re
+from pathlib import Path
 from copy import deepcopy
 
 
-EXAMPLES = {
+BASE_EXAMPLES = {
     "mlp_calculation": [
         {
             "key": "mlp_lineal_basico",
@@ -787,6 +790,189 @@ EXAMPLES = {
     ],
 }
 
+EXAMPLES = {category: list(items) for category, items in BASE_EXAMPLES.items()}
+
+_SAVED_EXAMPLES_FILE = Path(__file__).parent / "examples_saved.json"
+_GUARDADOS_DIR = Path(__file__).resolve().parents[1] / "Guardados"
+_saved_examples_cache = None
+
+
+def _ensure_category(category):
+    if category not in EXAMPLES:
+        EXAMPLES[category] = []
+
+
+def _load_saved_examples():
+    global _saved_examples_cache
+    if _saved_examples_cache is not None:
+        return _saved_examples_cache
+
+    if _SAVED_EXAMPLES_FILE.exists():
+        try:
+            with open(_SAVED_EXAMPLES_FILE, 'r', encoding='utf-8') as f:
+                _saved_examples_cache = json.load(f)
+        except json.JSONDecodeError:
+            _saved_examples_cache = {}
+    else:
+        _saved_examples_cache = {}
+
+    return _saved_examples_cache
+
+
+def _save_saved_examples(data):
+    with open(_SAVED_EXAMPLES_FILE, 'w', encoding='utf-8') as f:
+        json.dump(data, f, indent=2, ensure_ascii=False)
+
+    global _saved_examples_cache
+    _saved_examples_cache = data
+
+
+def _slugify(value):
+    value = value.lower()
+    value = re.sub(r'[^a-z0-9]+', '_', value)
+    return value.strip('_') or 'example'
+
+
+def _initialize_examples():
+    saved = _load_saved_examples()
+    for category, examples in saved.items():
+        _ensure_category(category)
+        EXAMPLES[category].extend(examples)
+
+    guardados = _load_guardados_examples()
+    for category, examples in guardados.items():
+        _ensure_category(category)
+        EXAMPLES[category].extend(examples)
+
+
+def _load_guardados_examples():
+    guard_examples = {}
+    if not _GUARDADOS_DIR.exists():
+        return guard_examples
+
+    for subdir in _GUARDADOS_DIR.iterdir():
+        if not subdir.is_dir():
+            continue
+
+        for file_path in sorted(subdir.glob("*.json")):
+            try:
+                data = json.loads(file_path.read_text(encoding='utf-8'))
+            except Exception:
+                continue
+
+            category = _infer_guard_category(subdir.name, data)
+            if not category:
+                continue
+
+            example_data = _convert_guard_data(category, data)
+            title = file_path.stem
+            description = f"Importado desde Guardados/{subdir.name}/{file_path.name}"
+            example = {
+                "key": f"guardado_{category}_{_slugify(file_path.stem)}",
+                "title": title,
+                "description": description,
+                "data": example_data,
+            }
+
+            guard_examples.setdefault(category, []).append(example)
+
+    return guard_examples
+
+
+def _infer_guard_category(dir_name, data):
+    lc = dir_name.lower()
+    if lc == "knn":
+        return "knn"
+    if lc == "mlp":
+        return "mlp_design"
+    if lc == "perceptron":
+        return "perceptron"
+    if lc == "svm":
+        return "svm_dual"
+    if lc == "naive_bayes":
+        if "histogram_data" in data:
+            return "naive_bayes_histogram"
+        if "gaussian_params" in data:
+            return "naive_bayes_gaussian"
+    return None
+
+
+def _convert_guard_data(category, raw):
+    if category == "knn":
+        return _convert_knn_guard_data(raw)
+    return raw
+
+
+def _convert_knn_guard_data(raw):
+    training = raw.get("datos_entrenamiento", [])
+    if not isinstance(training, list) or not training:
+        return raw
+
+    coord_keys = _extract_coordinate_keys(training[0])
+    if not coord_keys:
+        coord_keys = sorted([k for k in training[0] if k not in ("clase", "class", "label")])
+
+    converted_training = _normalize_knn_records(training, coord_keys)
+    instances = _normalize_knn_records(raw.get("instancias_a_clasificar", []), coord_keys, is_instance=True)
+
+    return {
+        "num_dimensions": raw.get("num_dimensions", len(coord_keys)),
+        "k_inicial": raw.get("k_inicial", raw.get("k", 3)),
+        "use_weighted": bool(raw.get("use_weighted", False)),
+        "datos_entrenamiento": converted_training,
+        "instancias_a_clasificar": instances,
+    }
+
+
+def _extract_coordinate_keys(sample):
+    excluded = {"clase", "class", "label", "nombre", "name"}
+    keys = [k for k in sample.keys() if k not in excluded]
+    def sort_key(key):
+        match = re.match(r'^[xX](\d+)$', key)
+        if match:
+            return (0, int(match.group(1)))
+        if key.lower() in ("x", "y", "z"):
+            order = {"x": 0, "y": 1, "z": 2}
+            return (1, order.get(key.lower(), 99))
+        return (2, key.lower())
+    return sorted(keys, key=sort_key)
+
+
+def _normalize_knn_records(records, coord_keys, is_instance=False):
+    normalized = []
+    for record in records:
+        point = {}
+        for idx, coord_key in enumerate(coord_keys):
+            value = record.get(coord_key)
+            point[f"x{idx+1}"] = _to_number(value)
+
+        if not is_instance:
+            clase = (
+                record.get("clase")
+                or record.get("class")
+                or record.get("label")
+            )
+            point["clase"] = clase
+        else:
+            point["nombre"] = record.get("nombre") or record.get("name") or f"In{len(normalized)+1}"
+
+        normalized.append(point)
+    return normalized
+
+
+def _to_number(value):
+    if isinstance(value, (int, float)):
+        return value
+    if value is None:
+        return 0.0
+    try:
+        return float(str(value).replace(",", "."))
+    except Exception:
+        return value
+
+
+_initialize_examples()
+
 
 def get_examples(category):
     """Retorna una copia profunda de los ejemplos para evitar mutaciones externas."""
@@ -799,4 +985,18 @@ def get_example(category, key):
         if example["key"] == key:
             return deepcopy(example)
     return None
+
+
+def add_example(category, example):
+    """Agrega un ejemplo guardado persistente."""
+    if "key" not in example or "title" not in example or "data" not in example:
+        raise ValueError("El ejemplo debe tener key, title y data.")
+
+    _ensure_category(category)
+    EXAMPLES[category].append(example)
+
+    saved = _load_saved_examples()
+    saved.setdefault(category, [])
+    saved[category].append(example)
+    _save_saved_examples(saved)
 

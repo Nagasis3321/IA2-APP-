@@ -4,8 +4,11 @@ Recibe la estructura de la red y realiza los cálculos.
 """
 
 import tkinter as tk
-from tkinter import ttk, messagebox, scrolledtext
+from tkinter import ttk, messagebox, scrolledtext, simpledialog
 import math
+import uuid
+from copy import deepcopy
+from Common.example_data import add_example
 from Common.math_formatter import format_math_text
 from Common.example_selector import ExampleSelectorDialog
 from Common.theory_dialog import open_theory_dialog
@@ -19,8 +22,9 @@ class MLPCalculationView:
         self.network_data = network_data
         self.window = tk.Toplevel(master)
         self.window.title("Cálculo MLP - Forward y Backpropagation")
-        from Common.window_utils import maximize_window
+        from Common.window_utils import maximize_window, set_discreet_icon
         maximize_window(self.window)
+        set_discreet_icon(self.window)
         self.window.minsize(1400, 800)
         
         # Obtener tasa de aprendizaje de los datos de la red
@@ -52,6 +56,7 @@ class MLPCalculationView:
         ttk.Button(config_inner, text="▶ Calcular Backprop", command=self.calculate_backprop).pack(side=tk.LEFT, padx=5)
         ttk.Button(config_inner, text="▶ Calcular Todo", command=self.calculate_all).pack(side=tk.LEFT, padx=5)
         ttk.Button(config_inner, text="📘 Ejercicios de ejemplo", command=self.open_examples).pack(side=tk.LEFT, padx=10)
+        ttk.Button(config_inner, text="⭐ Guardar como ejemplo", command=self.save_as_example).pack(side=tk.LEFT, padx=5)
         ttk.Button(config_inner, text="📖 Apuntes / Teoría", command=self.open_theory).pack(side=tk.LEFT, padx=5)
         
         # Opciones de formato
@@ -146,6 +151,43 @@ class MLPCalculationView:
             self.load_example_network,
             validator=self._validate_example_data,
         )
+
+    def save_as_example(self):
+        """Guarda la red actual como un ejemplo."""
+        data = deepcopy(self.network_data)
+        try:
+            learning_rate = float(self.learning_rate_var.get())
+        except ValueError:
+            messagebox.showwarning("Advertencia", "La tasa de aprendizaje debe ser un número válido.")
+            return
+
+        data['learning_rate'] = learning_rate
+        if not data.get('neurons'):
+            messagebox.showwarning("Advertencia", "No hay neuronas definidas para guardar.")
+            return
+
+        title = simpledialog.askstring("Título del ejemplo", "Ingrese un título para el ejemplo:", parent=self.window)
+        if not title:
+            return
+
+        description = simpledialog.askstring(
+            "Descripción (opcional)",
+            "Agregue una breve descripción del ejemplo:",
+            parent=self.window
+        )
+
+        example = {
+            "key": f"user_mlp_calc_{uuid.uuid4().hex[:8]}",
+            "title": title,
+            "description": description or "Red cargada desde el cálculo MLP.",
+            "data": data,
+        }
+
+        try:
+            add_example("mlp_calculation", example)
+            messagebox.showinfo("Ejemplo guardado", "La red se agregó a los ejemplos disponibles.")
+        except Exception as err:
+            messagebox.showerror("Error", f"No se pudo guardar el ejemplo:\n{err}")
 
     def load_example_network(self, network_data):
         """Aplica una red ejemplo y refresca la interfaz."""

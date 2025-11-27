@@ -4,10 +4,12 @@ Permite resolver ejercicios de clasificación usando Naive Bayes con atributos c
 """
 
 import tkinter as tk
-from tkinter import ttk, messagebox, scrolledtext, filedialog
+from tkinter import ttk, messagebox, scrolledtext, filedialog, simpledialog
 import math
 import json
+import uuid
 from Common.math_formatter import format_math_text
+from Common.example_data import add_example
 from Common.example_selector import ExampleSelectorDialog
 from Common.theory_dialog import open_theory_dialog
 
@@ -19,8 +21,9 @@ class NaiveBayesGaussianView:
         self.master = master
         self.window = tk.Toplevel(master)
         self.window.title("Naive Bayes - Distribuciones Gaussianas")
-        from Common.window_utils import maximize_window
+        from Common.window_utils import maximize_window, set_discreet_icon
         maximize_window(self.window)
+        set_discreet_icon(self.window)
         self.window.minsize(1400, 800)
         
         # Datos del ejercicio
@@ -155,6 +158,7 @@ class NaiveBayesGaussianView:
         
         ttk.Button(action_frame, text="▶ Calcular", command=self.calculate_all).pack(fill=tk.X, pady=2)
         ttk.Button(action_frame, text="💾 Guardar Configuración", command=self.save_configuration).pack(fill=tk.X, pady=2)
+        ttk.Button(action_frame, text="⭐ Guardar como ejemplo", command=self.save_as_example).pack(fill=tk.X, pady=2)
         ttk.Button(action_frame, text="📂 Cargar Configuración", command=self.load_configuration).pack(fill=tk.X, pady=2)
         ttk.Button(action_frame, text="📘 Ejercicios de ejemplo", command=self.open_examples).pack(fill=tk.X, pady=2)
         ttk.Button(action_frame, text="📖 Apuntes / Teoría", command=self.open_theory).pack(fill=tk.X, pady=2)
@@ -847,6 +851,74 @@ class NaiveBayesGaussianView:
                 messagebox.showinfo("Éxito", f"Configuración guardada en:\n{filename}")
         except Exception as e:
             messagebox.showerror("Error", f"Error al guardar configuración:\n{e}")
+
+    def save_as_example(self):
+        """Guarda la configuración actual como un ejemplo reutilizable."""
+        try:
+            config = self._collect_configuration_dict()
+        except ValueError as exc:
+            messagebox.showwarning("Advertencia", str(exc))
+            return
+
+        title = simpledialog.askstring("Título del ejemplo", "Ingrese un título para el ejemplo:", parent=self.window)
+        if not title:
+            return
+
+        description = simpledialog.askstring(
+            "Descripción (opcional)",
+            "Agregue una breve descripción del escenario:",
+            parent=self.window
+        )
+
+        example = {
+            "key": f"user_nbg_{uuid.uuid4().hex[:8]}",
+            "title": title,
+            "description": description or "Ejemplo guardado desde Naive Bayes Gaussianas.",
+            "data": config,
+        }
+
+        try:
+            add_example("naive_bayes_gaussian", example)
+            messagebox.showinfo("Ejemplo guardado", "El ejercicio se agregó a los ejemplos disponibles.")
+        except Exception as err:
+            messagebox.showerror("Error", f"No se pudo guardar el ejemplo:\n{err}")
+
+    def _collect_configuration_dict(self):
+        """Construye el diccionario completo que representa la configuración actual."""
+        self._update_data()
+
+        if not self.classes or not self.attributes:
+            raise ValueError("Configure clases y atributos antes de guardar el ejemplo.")
+
+        if not self.gaussian_params:
+            raise ValueError("Configure los parámetros gaussianos primero.")
+
+        if not hasattr(self, 'instance_vars') or not self.instance_vars:
+            raise ValueError("Configure al menos una instancia para clasificar.")
+
+        instances = []
+        for i in sorted(self.instance_vars.keys()):
+            instance_vals = {}
+            valid = True
+            for attr in self.attributes:
+                try:
+                    instance_vals[attr] = float(self.instance_vars[i][attr].get())
+                except:
+                    valid = False
+                    break
+            if valid:
+                instances.append({'name': f"In{i}", 'values': instance_vals})
+
+        if not instances:
+            raise ValueError("Ingrese al menos una instancia válida para clasificar.")
+
+        return {
+            'classes': self.classes,
+            'attributes': self.attributes,
+            'class_counts': self.class_counts,
+            'gaussian_params': self.gaussian_params,
+            'instances': instances,
+        }
     
     def _apply_configuration_data(self, config):
         """Aplica una configuración ya cargada en memoria."""
